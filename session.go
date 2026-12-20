@@ -226,6 +226,8 @@ func (sess *session) Subsystem() string {
 }
 
 func (sess *session) Pty() (Pty, <-chan Window, bool) {
+	sess.Lock()
+	defer sess.Unlock()
 	if sess.pty != nil {
 		return *sess.pty, sess.winch, true
 	}
@@ -368,7 +370,13 @@ func (sess *session) handleRequests(reqs <-chan *gossh.Request) {
 			}
 			win, _, ok := parseWindow(req.Payload)
 			if ok {
+				sess.Lock()
 				sess.pty.Window = win
+				sess.Unlock()
+				select {
+				case <-sess.winch:
+				default:
+				}
 				sess.winch <- win
 			}
 			req.Reply(ok, nil)
